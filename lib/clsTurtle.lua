@@ -1,4 +1,4 @@
-local version = 20261117.1200
+local version = 20261124.1100
 --[[
 	Last edited: see version YYYYMMDD.HHMM
 	save as clsTurtle.lua, preferably in /lib folder
@@ -1305,7 +1305,7 @@ function T:digGravityBlock(direction, blockType)
 	if blockType == nil then
 		blockType = self:getBlockType(direction)
 	end
-	if blockType:find("sand") ~= nil or blockType:find("gravel") ~= nil then
+	if blockType == "minecraft:sand" or blockType == "minecraft:red_sand" or blockType:find("gravel") ~= nil then
 		return self:dig(direction, false)
 	else
 		return false
@@ -1443,7 +1443,7 @@ function T:dumpRefuse(direction, keepCobbleStacks)
 	local Drop = turtle.drop
 	if direction == "up" then
 		Drop = turtle.dropUp
-	elselib.setLocation()
+	elseif direction == "down" then
 		Drop = turtle.dropDown
 	end
 	keepCobbleStacks = keepCobbleStacks or 0
@@ -1702,7 +1702,8 @@ function T:fillVoid(direction, tblPreferredBlock, leaveExisting, allowSlab)
 	local currentBlock = self:getBlockType(direction)
 	if currentBlock ~= "" then  	-- solid block already present
 		if 	currentBlock:find("gravel") == nil and
-			currentBlock:find("sand") == nil  and
+			currentBlock ~= "minecraft:sand" and
+			currentBlock ~= "minecraft:red_sand" and
 			currentBlock:find("water") == nil and
 			currentBlock:find("lava") == nil then -- not water, lava, sand or gravel
 			if leaveExisting then
