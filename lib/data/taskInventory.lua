@@ -1,4 +1,4 @@
-local version = 20261117.1200
+local version = 20261125.1100
 -- ["lbl4"] = {text = "Text here", bg = colors.black, fg = colors.lime, alignH = "centre"},
 -- ["txt2"] = {text = "0", limits = {nil, nil}, r = "height", event = {"calculateHeight", "lbl2"}}
 -- ...state = false,  group = {"chk1", "chk2", "chk4", "chk5"}, event = {"changeRValue", "inventoryKey", "1"}},
@@ -583,17 +583,12 @@ length~yellow~| dirt if resurfacing is required]],
 ~red~81    ~yellow~| slabs
 ~red~88    ~yellow~| nether bricks
 ~red~4     ~yellow~| lava buckets
-~red~1     ~yellow~| chest / barrel
-~red~1     ~yellow~| hopper
 ]],
 		inventory =
 		{
 			{"brick", 88, true, ""},
 			{"slab", 81, true, ""},
-			{"lava", 4, true, ""},
-			{"sign", 1, true, ""},
-			{"hopper", 1, true, ""},
-			{{"chest", "barrel"}, {1, 1}, {true, true}, {"", ""}}
+			{"lava", 4, true, ""}
 		}
 	},
 
@@ -1018,7 +1013,7 @@ length~yellow~| dirt if resurfacing is required]],
 								"`white¬brown`          "},
 								state = false,  group = {"chk1", "chk2", "chk4", "chk5"}, event = {"changeRValue", "inventoryKey", "4"}},
 
-			["chk6"] = {text = {"Convert", "existing","H2O canal"},	state = false, r = {"data", "convert", "new"}},
+			["chk6"] = {text = "In Nether?", state = false, u = {"bedrock", 0, -64}, r = "inNether"},
 
 			["lbl1"] = {text = "Canal length (0 = continuous):"},
 			["lbl2"] = {text = "Torch spacing? (0-64 default 9):"},
@@ -1032,22 +1027,30 @@ length~yellow~| dirt if resurfacing is required]],
 ~orange~length
  / 2  ~yellow~| packed ice or blue ice
 ~green~1     ~yellow~| torch per 8 blocks
+~green~128   ~yellow~| nether extra blocks
+~green~1     ~yellow~| bucket if in nether
 ]],
 		inventory =
 		{
 			["path"] =	-- 4 turtles, towpath only (positions 1 and 4)
 			{
 				{"slab", "R.length", true, "Add slabs to req length"},
+				{"stone", "R.length * 2", false, "Nether protection!"},
+				{"minecraft:bucket", 1, false, ""},
 			},
 			["pathT"] =	-- 4 turtles, towpath only (positions 1 and 4) with torches
 			{
 				{"slab", "R.length", true, "Add slabs to req length"},
 				{"stone", "math.ceil( R.length / R.torchInterval )", true, "NOT bricks!"},
 				{"minecraft:torch", "math.ceil( R.length / R.torchInterval )", false, "if required"},
+				{"stone", "R.length * 2", false, "Nether protection!"},
+				{"minecraft:bucket", 1, false, ""},
 			},
 			["ice"] =	-- 4 turtles ice only (positions 2 and 3)
 			{
-				{{"minecraft:packed_ice", "minecraft:blue_ice"}, {"math.ceil( R.length / 2)", "math.ceil( R.length / 2)"}, {false, false}, {"", ""}}
+				{{"minecraft:packed_ice", "minecraft:blue_ice"}, {"math.ceil( R.length / 2)", "math.ceil( R.length / 2)"}, {false, false}, {"", ""}},
+				{"stone", "R.length * 3", false, "Nether protection!"},
+				{"minecraft:bucket", 1, false, ""},
 			},
 		}
 	},
@@ -1324,11 +1327,11 @@ height
 		description = "Creating safe drop $ R.height $ blocks deep",
 		items =
 [[~green~h * 4 ~yellow~| stone
-~red~1     ~yellow~| water bucket
+~red~2     ~yellow~| water bucket
 ]],
 		inventory =
 		{
-			{"minecraft:water_bucket", 1, true, ""},
+			{"minecraft:water_bucket", 2, true, ""},
 			{"stone", "math.abs( R.upperLevel - R.lowerLevel )", false, ""} -- estimate only
 		},
 		data =
