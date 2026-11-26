@@ -1,4 +1,4 @@
-local version = 20261117.1200
+local version = 20261125.1100
 --[[
 	**********Toolkit v3**********
 	Last edited: see version YYYYMMDD.HHMM
@@ -58,7 +58,7 @@ For example, ComputerCraft 1.93.0 (Minecraft 1.15.2).
 local dbug = true -- debug is reserved word
 local netherBedrock = 0
 local deletesWater = false
-local brick = "minecraft:nether_brick" -- pre 1.16+ name
+local brick = "minecraft:nether_bricks" -- post 1.16+ name
 _G.U = require("lib.TurtleUtils")
 
 local function checkFileSystem()
@@ -225,12 +225,14 @@ if (mcMajorVersion < 1.7  and mcMajorVersion >= 1.18 ) or mcMajorVersion >= 26 t
 	U.bedrock = -64
 	U.ceiling = 319
 end
-if mcMajorVersion < 1.7  and mcMajorVersion >= 1.16 then -- 1.12 to 1.??
-	brick = "minecraft:nether_bricks"
+if mcMajorVersion == 1.7 then -- 1.7.10
+	brick = "minecraft:nether_brick"
 end
 if mcMajorVersion < 1.7  and mcMajorVersion <= 1.12 then --- turtle in source deletes it. 1.7.10 to 1.12
 	deletesWater = true
 end
+
+
 
 local Turtle = require("lib.clsTurtle")
 -- Global variables _G.mcMajorVersion, _G.mcMinorVersion, _G.ccMajorVersion,_G.ccMinorVersion MUST be declared before requiring turtle class
@@ -343,7 +345,7 @@ end
 function utils.ceiling(blaze)
 	-- T:go(path, useTorch, torchInterval, leaveExisting, preferredBlock)
 	-- all outer walls complete, now for remaining 9x9 ceiling
-	blaze = blaze or false
+	if blaze == nil then blaze = false end
 	for i = 1, 9 do
 		for j = 1, 9 do
 			if blaze then
@@ -996,31 +998,49 @@ end
 
 function utils.towpathOnly()
 	--[[single turtle on towpath only using 4 turtles. Starts at ground level]]
-	T:turnRight(2)										-- face towards completed towpath
+	-- T:go(path, useTorch, torchInterval, leaveExisting, preferredBlock)
+	local turn = "L1"
+	local oTurn = "R1"
+	-- R.position is set in taskOptions.lua S:changeRValue(key, value)
+	if R.position == 3 or R.position == 4 then
+		turn = "R1"
+		oTurn = "L1"
+	end
+	
+	if T:getBlockType("forward"):find("slab") == nil then	-- not already facing towpath
+		T:turnRight(2)										-- face towards completed towpath
+	end
 	for i = 1, R.length do
-		local placeOnly = true							-- no torch placement
-		if R.torchInterval > 0 then						-- place torches
-			if i == 1 then
-				T:go("U1C2 U1x0") 								-- place block on ground level, up 1 and excavate ceiling
-				T:place("torch", "down")						-- place torch
-				utils.goBack(1)
-				T:go("x0D2")
-			elseif i % R.torchInterval == 0 then		-- torch interval, already facing towards completed path
-				T:go("U1C2 U1x0") 						-- place block on ground level, up 1 and excavate ceiling
-				T:place("torch", "down")				-- place torch
-				--utils.goBack(1)
-				T:go("B1x0 D2")							-- move back, delete block above, down 2
-				placeOnly = false						-- no futher action as already moved forward
-			end
-		end
-
-		if placeOnly then								-- NO torch placed so continue
-			if turtle.detectUp() then
-				T:go("U2x0D2")							-- up 2 and excavate ceiling, down  to ground
-			end
-			utils.goBack(1)
-			if not T:place("slab", "forward") then	-- place slab
+		if R.inNether then
+			T:go("U2C0 D1"..oTurn.."C1"..turn.."D1", false, 0, true)	-- place a ceiling block, and a side block, leave existing
+			T:back(1)
+			if not T:place("slab", "forward") then			-- place slab
 				T:checkInventoryForItem({"slab"}, {R.length - i})
+			end
+		else
+			local placeOnly = true								-- no torch placement
+			if R.torchInterval > 0 and not R.inNether then							-- place torches
+				if i == 1 then
+					T:go("U1C2 U1x0") 							-- place block on ground level, up 1 and excavate ceiling
+					T:place("torch", "down")					-- place torch
+					utils.goBack(1)
+					T:go("x0D2")
+				elseif i % R.torchInterval == 0 then			-- torch interval, already facing towards completed path
+					T:go("U1C2 U1x0") 							-- place block on ground level, up 1 and excavate ceiling
+					T:place("torch", "down")					-- place torch
+					T:go("B1x0 D2")								-- move back, delete block above, down 2
+					placeOnly = false							-- no futher action as already moved forward
+				end
+			end
+
+			if placeOnly then									-- NO torch placed so continue
+				if turtle.detectUp() then
+					T:go("U2x0D2")							-- up 2 and excavate ceiling, down  to ground
+				end
+				T:back(1)
+				if not T:place("slab", "forward") then			-- place slab
+					T:checkInventoryForItem({"slab"}, {R.length - i})
+				end
 			end
 		end
 	end
@@ -1066,8 +1086,8 @@ function assessFarm(farmType)
 		end
 		if itemBelow:find("bamboo") ~= nil then 	-- started in wrong place, exit
 			return "fail"
-		elseif itemBelow:find("modem") ~= nil then
-			return "modem"
+		elseif itemBelow:find("barrel") ~= nil then
+			return "barrel"
 		end
 		-- NOT bamboo below
 		return "waiting"
@@ -2906,7 +2926,9 @@ function clearSandWall()
 	return {}
 end
 
-function clearSolid()
+function clearSolid(withData)
+	if withData == nil then withData = false end	-- used in treeFarm to count logs
+	--b
 	-- R.goUp = true if moving up
 	-- R.goDown = true if moving down
 	-- R,auto = treasure hunt
@@ -2917,6 +2939,7 @@ function clearSolid()
 	function lib.singleLayer()
 		R.up = false
 		R.down = false
+		--return clearRectangle(withData)
 		clearRectangle()
 	end
 
@@ -2928,6 +2951,7 @@ function clearSolid()
 		else
 			R.down = true
 		end
+		--return clearRectangle(withData)
 		clearRectangle()
 	end
 
@@ -2935,6 +2959,7 @@ function clearSolid()
 		-- turtle in centre layer
 		R.up = true
 		R.down = true
+		--return clearRectangle(withData)
 		clearRectangle()
 	end
 
@@ -2971,22 +2996,30 @@ function clearSolid()
 			end
 		else -- 3 or more levels
 			height = height + utils.move(1)				-- move up/down 1 block for first layer
+			local logsDug = 1
+			if withData then
+				logsDug = 0
+			end
+			--while remaining >= 3 and logsDug > 0 do 					-- min 3 levels
 			while remaining >= 3 do 					-- min 3 levels
-				lib.tripleLayer()
+				logsDug = lib.tripleLayer()
 				remaining = remaining - 3
 				if remaining == 0 then					-- all finished
 					break
 				elseif remaining == 1 then
 					height = height + utils.move(2)		-- move up/down 2 blocks
-					lib.singleLayer()
+					logsDug = lib.singleLayer()
 				elseif remaining == 2 then
 					height = height + utils.move(2)		-- move up/down 2 blocks
-					lib.doubleLayer()
+					logsDug = lib.doubleLayer()
 				else
 					height = height + utils.move(3)		-- move up/down 3 blocks
 					if remaining == 3 then
 						finish = true
 					end
+				end
+				if not withData then
+					logsDug = 1
 				end
 			end
 		end
@@ -4035,7 +4068,15 @@ end
 
 function createBlazeGrinder()
 	-- starts facing cube, embedded in original floor
-	T:go("D4F2 L1F4 R1U4")				-- place upper floor and slabs under it
+	-- |L|L| |L|L|							-- Lava surrounding central hole
+	-- |S|B| |B|S|							-- S = Slab, B = Bricks
+	-- | | |T| | |							-- T = turtle
+	-- | | |B| | |							-- B = Bricks column
+	-- | | |B| | |							-- B = Bricks column
+	-- |B|B|B|B|B|							-- B = Bricks floor
+	-- Mobs fall through and stand on top of brick column
+	-- Use Attack Dragon menu and choose attack up only
+	T:go("D4F2 L1F4 R1U4")					-- place upper floor and slabs under it
 	utils.placeFloor(9, 9, brick) 			-- place brick floor on level 10
 	T:down(2)
 	T:place(brick, "up")
@@ -4049,30 +4090,17 @@ function createBlazeGrinder()
 		T:place("lava", "down")
 		T:go("F8 R1")
 	end
-	T:go("F4 R1F4 D2 F1 R2")
-	-- place sign and repair above
-	T:dig("forward")
-	T:place("sign", true, "")
-	T:down(1)
-	T:place(brick, "up")
-	T:forward(1)
-	-- place blocks under exit hole
+	T:go("F4 R1F4 D3R2")					-- go down through centre hole, level with slabs
 	for i = 1, 4 do
+		turtle.dig()
 		T:place(brick, "forward")
-		T:turnRight(1)
 	end
-	-- place chest and hopper
-
-	T:go("D2x2")
-	if not T:place("chest", "down") then
-		T:place("barrel", "down")
-	end
+	T:down(2)
+	T:place(brick, "down")
 	T:up(1)
-	T:place("hopper", "down")
-	utils.goBack(1)
-	T:place("slab", "forward")
-	T:go("R2F5U3")-- return to starting point and create entrance
-	return {}
+	T:place(brick, "down")
+	T:go("F5x0  R2F5")						-- make exit, return to under centre hole
+	return {"Use Attack Dragon menu to start grinding"}
 end
 
 function createBoatLift()
@@ -4747,11 +4775,10 @@ start centre of obsidian platform:
 	for i = 1, 100 do
 		T:go("F1C2U1C0D1")
 	end
-	T:forward(1)
-	T:place("minecraft:obsidian", "down")
-	T:go("R2F1x2R2")
-	T:placeWater("forward")
-	T:go("R2F6R2")
+	T:go("x2F1")							-- remove block below and move into position
+	T:place("minecraft:obsidian", "down")	-- obsidian block for water
+	T:placeWater("down")
+	T:up(1)
 	attack()
 
 	return {}
@@ -5356,15 +5383,15 @@ function createIceCanal()
 		3: Remove block above and below or 2
 		4: Remove block above and below, place slabs, blocks and torches if > 0
 	]]
-	local turn = "L"
-	local oTurn = "R"
+	-- local turn = "L"
+	-- local oTurn = "R"
 
-	R.side = "L"
-	if R.position == 3 or R.position == 4 then
-		R.side = "R"
-		turn = "R"
-		oTurn = "L"
-	end
+	-- R.side = "L"
+	-- if R.position == 3 or R.position == 4 then
+		-- R.side = "R"
+		-- turn = "R"
+		-- oTurn = "L"
+	-- end
 
 	local lib = {}
 
@@ -5405,13 +5432,15 @@ function createIceCanal()
 		local placeIce = true
 		--Log:saveToLog("Placing ice")
 		for i = 1, R.length do
-			if turtle.detectUp() then
-				T:go("U2x0D2")
-			end
-			if T:getBlockType("down"):find("ice") == nil then -- no ice below
-				T:dig("down") -- remove any existing block
-				if placeIce then
-					--Log:saveToLog("Placing ice i = "..i)
+			if R.inNether then
+				local icePresent = false
+				if T:getBlockType("down"):find("ice") == nil then 	-- no ice below, so continue
+					T:go("U2C0 D3C2 U1", false, 0, true)			-- place a ceiling block, an under ice block, leave existing
+				else
+					icePresent = true
+					T:go("U2C0D2", false, 0, true)		
+				end
+				if placeIce and not icePresent then
 					if not T:place("ice", "down", true) then -- out of ice
 						break
 					end
@@ -5419,12 +5448,29 @@ function createIceCanal()
 						break
 					end
 				end
-			else -- ice already below
-				placeIce = true
+				T:forward(1)
+				placeIce = not placeIce -- reverse action
+			else
+				if turtle.detectUp() then
+					T:go("U2x0D2")
+				end
+				if T:getBlockType("down"):find("ice") == nil then -- no ice below
+					T:dig("down") -- remove any existing block
+					if placeIce then
+						--Log:saveToLog("Placing ice i = "..i)
+						if not T:place("ice", "down", true) then -- out of ice
+							break
+						end
+						if i == R.length - 1 then
+							break
+						end
+					end
+				else -- ice already below
+					placeIce = true
+				end
+				T:forward(1)
+				placeIce = not placeIce -- reverse action
 			end
-			--T:go("U1x0 D1F1")
-			T:forward(1)
-			placeIce = not placeIce -- reverse action
 		end
 	end
 
@@ -5432,12 +5478,25 @@ function createIceCanal()
 		-- tk3 water canal alredy at correct height. Does NOT need converting
 		-- use only for converting a water canal. start at ground level
 		-- dig up/down/forward to clear space
+		local clearAhead = true
+		if R.inNether then
+			T:down(1)
+		end
 		for i = 1, R.length + 1 do
-			if turtle.detectUp() then
-				T:go("U2x0D2")
-			end
-			if turtle.detectDown() then
-				turtle.digDown()
+			if R.inNether then
+				if clearAhead then
+					T:go("x1 U1x1 U1x1 U1x1 U1C1 D1C0 D3C2", false, 0, true)			-- place a ceiling block, an under ice block, leave existing
+				else
+					T:go("C2", false, 0, true)			-- place a ceiling block, an under ice block, leave existing
+				end
+				clearAhead = not clearAhead
+			else
+				if turtle.detectUp() then
+					T:go("U2x0D2")
+				end
+				if turtle.detectDown() then
+					turtle.digDown()
+				end
 			end
 			if i < R.length + 1 then
 				T:forward(1)
@@ -5452,7 +5511,7 @@ function createIceCanal()
 	R.useBlockType = T:getMostItem("", true)
 	--Log:saveToLog("createIceCanal() R.floor = "..tostring(R.floor))
 	-- R.floor = true if ice placed by this turtle
-	if R.data == "new" or R.data == "" then
+	--if R.data == "new" or R.data == "" then
 		if R.position == 1 or R.position == 4 then	-- towpath
 			utils.towpathOnly() -- places torches if R.torchInterval > 0
 		elseif R.position == 2 or R.position == 3 then -- ice or air
@@ -5462,22 +5521,22 @@ function createIceCanal()
 				lib.airPath()
 			end
 		end
-	elseif R.data == "convert" then
-		if R.position == 2 or R.position == 3 then			-- over water
-			if R.floor then									-- assume placed on existing ice or initial ice position
-				lib.icePath()						-- place ice
-			else											-- assume placed on empty path
-				lib.airPath()							-- clear 3 high area
-			end
-		elseif R.position == 1 or R.position == 4 then
-			if T:getBlockType("down"):find("slab") ~= nil then 	-- slab already present
-				T:go("F1")
-			else
-				T:up(1)
-			end
-			lib.convertTowpath()
-		end
-	end
+	-- elseif R.data == "convert" then
+		-- if R.position == 2 or R.position == 3 then			-- over water
+			-- if R.floor then									-- assume placed on existing ice or initial ice position
+				-- lib.icePath()						-- place ice
+			-- else											-- assume placed on empty path
+				-- lib.airPath()							-- clear 3 high area
+			-- end
+		-- elseif R.position == 1 or R.position == 4 then
+			-- if T:getBlockType("down"):find("slab") ~= nil then 	-- slab already present
+				-- T:go("F1")
+			-- else
+				-- T:up(1)
+			-- end
+			-- lib.convertTowpath()
+		-- end
+	--end
 
 	return {}
 end
@@ -5840,14 +5899,16 @@ function createMobFarmCube()
 	]]
 	R.useBlockType = T:getMostItem("", true) -- exclude none, use stone only/netherrack
 	-- need external chest to empty internals
-	if T:getItemSlot("chest") == 0 then
-		T:checkInventoryForItem({"minecraft:chest"}, {1}, true)
-	end
 	local blaze = false	            -- R.data = "blaze"
 	if R.data == "blaze" then
 		blaze = true
 	end
-
+	if not blaze then
+		if T:getItemSlot("chest") == 0 then
+			T:checkInventoryForItem({"minecraft:chest"}, {1}, true)
+		end
+	end
+	
 	menu.clear(true)
 
 	local lib = {}
@@ -5941,12 +6002,11 @@ function createMobFarmCube()
 
 	function lib.wallSection(blaze)
 	    -- blaze parameter set top level only in blaze spawner
-	    blaze = blaze or false
+	    if blaze == nil then blaze = false end
         for i = 1, 4 do
             for j = 1, 11 do
                 if blaze then
                     T:place("slab", "up", false)
-                    --T:go("C2", false, 0, false)
                     if not turtle.detectDown() then
                         T:place("stone","down")
                     end
@@ -6205,7 +6265,7 @@ function createMobFarmCube()
     end
 
 	function lib.findSpawner(blaze)
-		local moves  = 0
+		local moves = 0
 		-- assume turtle placed on centre of inside spawner wall in front of spawner
 		-- or as close as possible in Nether
 		print("Checking if next to spawner")
@@ -6264,20 +6324,24 @@ function createMobFarmCube()
     ]]
     local found = lib.setLocation()
 	if not found then
-		return lib.noSpawner() -- return error message
+		return lib.noSpawner() 						-- return error message
 	end
-	lib.buildBase()                                 -- build base, place chest
-    if lib.gotoSpawner(8) then                      -- should be facing spawner
-        if R.data == "chest" then
-            print("Searching for chests")
-            if not lib.findChests() then            -- go round emptying chests. Finish with turtle on top of slab
-                return lib.noSpawner()
-            end
-        end
-    else
-        return lib.noSpawner()
-    end
-	T:go("U2F5 R1F5 R1") 							-- Level 2: now placed 1 below ceiling inside wall, top right corner of new dungeon
+	if not blaze then
+		lib.buildBase()                             -- build base, place chest
+		if lib.gotoSpawner(8) then                  -- should be facing spawner
+			if R.data == "chest" then
+				print("Searching for chests")
+				if not lib.findChests() then        -- go round emptying chests. Finish with turtle on top of slab
+					return lib.noSpawner()
+				end
+			end
+		else
+			return lib.noSpawner()
+		end
+	end
+	T:up(1)
+    T:place("slab", "down", true)    
+	T:go("U1F5 R1F5 R1") 							-- Level 2: now placed 1 below ceiling inside wall, top right corner of new dungeon
 	lib.wallSection(blaze) 							-- fix layers 1, 2, 3 including ceiling margin turtle at Level 2
 	utils.ceiling(blaze)							-- fix ceiling, end SW corner
     T:go("R2D3")                                    -- now on level 5 (slab level)
@@ -6321,8 +6385,11 @@ function createMobFarmCube()
         T:go("L1F4 R1F2 R2")                        -- return to mid-point front. exit at bottom of dungeon, over chest placed earlier
         lib.floodFloor()
     end
-
-	return {}
+	if blaze then
+		return {"Use menu item 05-Blaze farm grinder"}
+	else
+		return {"Use menu item 02-Flood mob farm floor"}
+	end
 end
 
 function createMobFarmCubeBlaze()
@@ -7011,13 +7078,11 @@ function createSafeDrop()
 				T:go("C1R1", false, 0, true)
 			end
 		end
-		--if i < R.height then
-			if T:down(1) then
-				 drop = drop + 1
-			else
-				break
-			end
-		--end
+		if T:down(1) then
+			 drop = drop + 1
+		else
+			break
+		end
 		if T:isWaterOrLava("up") ~= "" then
 			T:go("C0x0", false, 0, false) -- delete water/ lava block
 		end
@@ -7026,8 +7091,11 @@ function createSafeDrop()
 	if blockType:find("bedrock") ~= nil then	-- at bedrock
 		T:go("C1R1 C1R1 C1R1 C1R1 U1", false, 0, true )
 	else
---Log:saveToLog("createSafeDrop(): drop = "..drop.." blocks")
-		T:go("D1 C1R1 C1R1 C1R1 C1R1 U1")
+		-- now at base of ladder
+		--T:go("D1 C1R1 C1R1 C1R1 C1R1 U1")
+		T:go("D1 C1R1 C1R1 C1R1 F1C2 B1")	-- check blocks all round except under ladder
+		T:placeWater("forward")				-- water under ladder
+		T:up(1)
 		drop = drop + 1
 	end
 	T:placeWater("down")
@@ -9064,11 +9132,11 @@ end
 
 function harvestBamboo()
 	-- site is 12x12 blocks with 10x10 field and 6x6 growing area
-	-- lower left corner has modem in the ground
+	-- lower left corner has barrel in the ground
 	-- |*|C|D|D|B|B		C = buried chest D = Dirt B = Bamboo
-	-- |*|C|D|D|T|D		C = buried chest D = Dirt T = Turtle
-	-- |B|M|C|C|D|D		B = Barrel above ground not networked, M = buried Modem
-	-- |*|*|*|*|*|*
+	-- |*|C|D|D|T|D		C = buried chest D = Dirt T = Turtle	|*|
+	-- |*|B|C|C|D|D		B = Barrel in ground not networked		  |B|C|C|D|D|
+	-- |*|*|*|*|*|*												  | |H|C|C|M|
 	-- turtle should start in front of bamboo at ground level
 	local slots = {1, 2, 3, 5, 6, 7, 9, 10, 11}
 	local emptySlots = {4, 8, 12, 13, 14, 15, 16}
@@ -9098,6 +9166,24 @@ function harvestBamboo()
 			end
 			while turtle.suck() do end
 		end
+	end
+
+	function lib.checkBambooStorage()
+		local planksAvailable = T:getItemCount("minecraft:bamboo_planks")
+		if planksAvailable > 0 then
+			turtle.forward()								-- move above chest
+			local slot = T:getItemSlot("minecraft:bamboo_planks")
+			while slot > 0 do								-- while bamboo in inventory
+				turtle.select(slot)							-- select slot containing bamboo
+				if not turtle.dropDown() then				-- chest is full
+					turtle.back()
+					return {"Storage chests are full"}
+				end
+				slot = T:getItemSlot("minecraft:bamboo_planks")
+			end
+			turtle.back()
+		end
+		return nil
 	end
 
 	function lib.plant(move)
@@ -9186,11 +9272,11 @@ function harvestBamboo()
 			
 			local slot = slots[i]
 			turtle.select(slot)
-			turtle.suck(count)
+			turtle.suckDown(count)
 			local slotCount = turtle.getItemCount(slot)
 --Log:saveToLog("    turtle.suck(): "..turtle.getItemCount(slot))
 			if slotCount < count then
-				turtle.suck(count - slotCount)
+				turtle.suckDown(count - slotCount)
 			end
 			bambooCount = bambooCount + turtle.getItemCount(slot)
 		end
@@ -9200,7 +9286,7 @@ function harvestBamboo()
 	function lib.getAllBamboo()
 		local bambooCount = 0
 		turtle.select(1)
-		while turtle.suck() do end
+		while turtle.suckDown() do end
 		
 		for slot = 1, 16 do
 			if turtle.getItemCount(slot) > 0 then
@@ -9208,7 +9294,7 @@ function harvestBamboo()
 					bambooCount = bambooCount + turtle.getItemCount(slot)
 				else
 					turtle.select(slot)
-					turtle.drop()
+					turtle.dropDown()
 				end
 			else
 				break
@@ -9223,14 +9309,14 @@ function harvestBamboo()
 		for slot = 1, 16 do		-- iterate slots, drop contents into barrel
 			if T:getSlotContains(slot) == "minecraft:bamboo" then
 				turtle.select(slot)
-				turtle.drop()
+				turtle.dropDown()
 			else
 				table.insert(leaveSlots, slot)
 			end
 		end
 		for _, slot in ipairs(leaveSlots) do
 			turtle.select(slot)
-			turtle.drop()			-- non bamboo dropped deeper into chest
+			turtle.dropDown()			-- non bamboo dropped deeper into barrel
 		end
 	end
 
@@ -9245,33 +9331,22 @@ function harvestBamboo()
 			turtle.select(1)
 			if  turtle.craft() then									-- craft bamboo_block to bamboo_planks
 				lib.refuel()										-- refuel to the max with bamboo blocks
+				local canStore = lib.checkBambooStorage()
+				if canStore ~= nil then								-- nil if bamboo stored in chest
+					return canStore									-- {"Storage chests are full"}}
+				end
 				local planksAvailable = T:getItemCount("minecraft:bamboo_planks")
 				if planksAvailable > 0 then
-					T:go("R1F1")									-- move to first chest
+					turtle.forward()								-- move above chest
 					local slot = T:getItemSlot("minecraft:bamboo_planks")
-					local moved = false
 					while slot > 0 do								-- while bamboo in inventory
 						turtle.select(slot)							-- select slot containing bamboo
 						if not turtle.dropDown() then				-- chest is full
-							if moved then							-- already moved to second chest
-								T:go("B1L1")						-- return to modem
-								return {"Storage chests are full"}
-							else									
-								T:go("B1R1F1")						-- move to second chest
-								moved = true						-- set flag
-								if not turtle.dropDown() then		-- other chest is full
-									T:go("B1L1")
-									return {"Storage chests are full"}
-								end
-							end
+							return {"Storage chests are full"}
 						end
 						slot = T:getItemSlot("minecraft:bamboo_planks")
 					end
-					if moved then
-						T:go("B1L2")
-					else
-						T:go("B1L1")
-					end
+					turtle.back()
 				end
 			end
 		end
@@ -9281,43 +9356,48 @@ function harvestBamboo()
 		if craftAmount > 0 then							-- clear out barrel to max of 64
 			lib.craftBamboo(craftAmount)				-- recursive call
 		else
-			return
+			return nil			
 		end
 	end
 
-	local status = assessFarm("bamboo")	-- checks position, returns "fail" if above bamboo, "modem" if above modem
+	local status = assessFarm("bamboo")	-- checks position, returns "fail" if above bamboo, "barrel" if above barrel
 	if status == "fail" then
 		return {"Unable to determine position"}
 	elseif status == "waiting" then	-- facing bamboo
 		T:go("L1 F1R1") -- return to modem
 	end
-	--elseif status == "modem" then	-- currently over modem
-	if T:getBlockType("down"):find("modem") == nil then
+	--elseif status == "barrel" then	-- currently over barrel
+	if T:getBlockType("down"):find("barrel") == nil then
 		return {"Unable to determine position"}
 	end
-	U.wrapModem(true)								-- sets U.turtleName and U.BarrelNames, U.chestNames, U.barrelObjects, U.chestObjects
-	T:turnLeft(1)
+	--U.wrapModem(true)								-- sets U.turtleName and U.BarrelNames, U.chestNames, U.barrelObjects, U.chestObjects
+	--T:turnLeft(1)
+	-- check if bamboo planks are present
+	if T:getItemSlot("minecraft:bamboo_planks") > 0 then
+	
+	end
 	lib.emptyTurtleToBarrel()						-- drop all inventory contents into the barrel
 	local bamboo = lib.getAllBamboo()				-- empty barrel of bamboo, return anything else
 	local craftAmount = math.floor(bamboo / 9)
 	if craftAmount >= 1 then						-- min 9 needed to craft
 		lib.craftBamboo(craftAmount)				-- eg craft using 9
 	end
-	T:turnRight(1)
-	local numChests, numPlanks, capacity = lib.getBambooPlanksStock()-- check if chests are full
-	if numChests == 0 then
-		return {"Modem inactive or not in position"}
-	else
-		-- farm can produce 64 * 14 = 896 bamboo -> 100 bamboo_block --> 200 bamboo_planks
-		if capacity * 64 - numPlanks <= 200 then		-- almost or full
-			if R.auto then -- if auto just stay over modem and check every minute
-				lib.waitForCapacity()
-			else	-- else report and quit
-				return {"Insufficient Bamboo_planks storage ("..capacity - numPlanks..")"}
-			end
-		end
-	end
+	--T:turnRight(1)
+	-- local numChests, numPlanks, capacity = lib.getBambooPlanksStock()-- check if chests are full
+	-- if numChests == 0 then
+		-- return {"Modem inactive or not in position"}
+	-- else
+		-- -- farm can produce 64 * 14 = 896 bamboo -> 100 bamboo_block --> 200 bamboo_planks
+		-- if capacity * 64 - numPlanks <= 200 then		-- almost or full
+			-- if R.auto then -- if auto just stay over modem and check every minute
+				-- lib.waitForCapacity()
+			-- else	-- else report and quit
+				-- return {"Insufficient Bamboo_planks storage ("..capacity - numPlanks..")"}
+			-- end
+		-- end
+	-- end
 	T:go("R1F1 L1")	-- move to bamboo
+	
 	local blockType = T:getBlockType("forward")
 	if blockType:find("bamboo") == nil then
 		-- no bamboo in front ? new farm or player harvested
@@ -9364,18 +9444,16 @@ function harvestBamboo()
 			lib.operate(instruction)
 		end
 
-		T:go("D1F9R1")								-- now in lower left corner above modem
-		T:turnLeft(1)
-		lib.emptyTurtleToBarrel()						-- drop all inventory contents into the barrel
+		T:go("D1F9R1")							-- now in lower left corner above barrel
+		lib.emptyTurtleToBarrel()				-- drop all inventory contents into the barrel
 		bamboo = lib.getAllBamboo()				-- empty barrel of bamboo, return anything else
 		craftAmount = math.floor(bamboo / 9)
-		if craftAmount >= 1 then						-- min 9 needed to craft
-			lib.craftBamboo(craftAmount)				-- eg craft using 9
+		if craftAmount >= 1 then				-- min 9 needed to craft
+			lib.craftBamboo(craftAmount)		-- eg craft using 9
 		end
-		T:turnRight(1)
 		
 		if R.auto then
-			lib.waitForCapacity()
+			--lib.waitForCapacity()
 			T:go("R1F1 L1")						-- move to face bamboo
 		end
 	until R.auto == false
@@ -9907,8 +9985,8 @@ function harvestTreeFarm()
 		R.length = 11
 		R.height = 21
 		R.goUp = true
-		clearSolid()
-		T:go("D3R1 F5R1 F2R2")
+		clearSolid(true)
+		T:go("D2R1 F5R1 F2R2")
 		U.emptyInventory({"sapling", "propagule", "dirt", "crafting"}, {"all"}, true)
 	elseif R.logType:find("birch") ~= nil or R.logType:find("spruce") ~= nil or R.logType:find("jungle") ~= nil then	-- use column harvest
 		if R.treeSize == "single" then
@@ -11881,14 +11959,19 @@ function plantTreefarm()
 
 	function lib.getMangroveSupplies()
 		-- getItemFromNetwork(storageType, itemRequired, countRequired, toTurtleSlot, ignoreStock)
-		local turtleSlot, turtleCount = U.getItemFromNetwork("barrel", "minecraft:dirt", 169, nil, true)
-		if turtleCount < 169 then
-			turtleSlot, turtleCount = U.getItemFromNetwork("chest", "minecraft:dirt", 169 - turtleCount, nil, true)
-			if turtleCount < 169 then	-- ask player for saplings
-				T:checkInventoryForItem({"dirt"}, {169 - turtleCount})
+		--local turtleSlot, turtleCount = U.getItemFromNetwork("barrel", "minecraft:dirt", 169, nil, true)
+		local _, dirtCount = U.getItemFromNetwork("barrel", "minecraft:dirt", 64, nil, true)
+		local _, dirt = U.getItemFromNetwork("barrel", "minecraft:dirt", 64, nil, true)
+		dirtCount = dirtCount + dirt
+		_, dirt = U.getItemFromNetwork("barrel", "minecraft:dirt", 41, nil, true)
+		dirtCount = dirtCount + dirt
+		if dirtCount < 169 then
+			_, dirt = U.getItemFromNetwork("chest", "minecraft:dirt", 169 - dirtCount, nil, true)
+			if dirtCount < 169 then	-- ask player for saplings
+				T:checkInventoryForItem({"dirt"}, {169 - dirtCount})
 			end
 		end
-		turtleSlot, turtleCount = U.getItemFromNetwork("barrel", "minecraft:mangrove_propagule", 25)
+		local _, turtleCount = U.getItemFromNetwork("barrel", "minecraft:mangrove_propagule", 25)
 		if turtleCount == 0 then	-- ask player for saplings
 			T:checkInventoryForItem({"mangrove_propagule"}, {25}, true, "Mangrove propagules required")
 		end
@@ -11911,11 +11994,15 @@ function plantTreefarm()
 
 	function lib.plantMangrove()
 		T:go("L1F6 R1F1 U1")
-		createFloorCeiling({width = 13, length = 13, up = false, down = true,
-							height = 0, subChoice = 0, useBlockType = "minecraft:dirt",
-							inventory = T:getInventory()})
+		R.width = 13
+		R.length = 13
+		R.up = false
+		R.down = true
+		R.height = 0
+		R.subChoice = 0
+		R.useBlockType = "minecraft:dirt"
+		createFloorCeiling()
 
-		--T:go("U1F5 R1F5 L1")			-- lower left of planting area, facing Back
 		T:go("U1F4 R1F4 L1")			-- lower left of planting area, facing Back
 		for x = 1, 5 do
 			for i = 1, 5 do
@@ -11932,27 +12019,7 @@ function plantTreefarm()
 				T:go("L1F1L1")
 			end
 		end
-		T:go("L1F2 L1F2 D2U2 F7R2 D2")
-		--[[
-		T:place("propagule", "down")	-- left 1
-		T:forward(1)
-		T:place("propagule", "down")	-- left 2
-		T:forward(1)
-		T:place("propagule", "down")	-- left 3/top 1
-
-		T:go("R1F1")
-		T:place("propagule", "down")	-- top 2
-		T:forward(1)
-		T:place("propagule", "down")	-- top 3/right 1
-		T:go("R1F1")
-
-		T:place("propagule", "down")	-- right 2
-		T:forward(1)
-		T:place("propagule", "down")	-- right 3/bottom 1
-		T:go("R1F1")
-		T:place("propagule", "down")	-- bottom 2]]
-
-		--T:go("R1F1R2 D2U2 F7R2 D2")
+		T:go("L1F2 L1F2 D2U2 F7R2 D2")	-- punch a hole through the dirt at centre, return to modem
 	end
 
 	function lib.plantSingle()
