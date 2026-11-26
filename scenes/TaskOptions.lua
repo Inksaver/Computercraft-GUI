@@ -1,4 +1,4 @@
-local version = 20261117.1200
+local version = 20261125.1100
 local Scene 	= require("lib.Scene")
 local Label 	= require("lib.ui.Label")
 local Multilabel = require("lib.ui.Multilabel")
@@ -455,6 +455,7 @@ function S:changeRValue(key, value)
 			elseif v == 2 or v == 3 then	-- ice or air
 				R.inventoryKey = "ice"
 			end
+			R.position = v
 		elseif U.currentTask == "manageBoatLift" then
 			if v == 1 then
 				R.inventoryKey = "createUp"
@@ -910,4 +911,5 @@ function S:draw()
 	self.super.draw(self)
 --Log:saveToLog("TaskOptions:draw() completed")
 end
+
 return S
