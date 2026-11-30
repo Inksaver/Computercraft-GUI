@@ -1,4 +1,4 @@
-local version = 20261125.1100
+local version = 20261130.1600
 --[[
 	**********Toolkit v3**********
 	Last edited: see version YYYYMMDD.HHMM
@@ -291,8 +291,6 @@ _G.R =
 	useBlockType = "",
 	width = 0,
 }
-
-
 
 local utils = {}
 
@@ -2653,27 +2651,43 @@ function clearPerimeter()
 end
 
 function clearRectangle(withData)
+	-- R.useBlockType = "suspicious" if checking for sand / gravel
 	if withData == nil then withData = false end	-- used in treeFarm to count logs
 	-- height = 0: one level, 1 = +up, 2 = +down, 3 = +up/down
 	local logsDug = 0						-- blocks dug up, forward, down
 	local itemCount = 0
 	local lib = {}
+	
+	function lib.checkSuspicious(direction)
+		if R.useBlockType == "suspicious" then
+			local blockType = T:getBlockType(direction)
+			if blockType:find("suspicious") ~= nil then
+				menu.colourPrint("found "..blockType.." ".. direction, colors.lime)
+				menu.colourPrint("Brush or dig. Enter to continue", colors.yellow)
+				read()
+			end
+		end
+	end
 
 	function lib.UpDown(length)
 		for l = 1, length do
-			--T:go("x0x2F1x0x2")
+			lib.checkSuspicious("down")
 			turtle.digDown()				-- dig below
 			itemCount = T:getTotalItemCount()
+			lib.checkSuspicious("up")
 			while turtle.digUp() do			-- dig up including gravity blocks
 				if T:getTotalItemCount() > itemCount then
 					logsDug = logsDug + 1
 				end
 			end
 			while not turtle.forward() do	-- if no block in front, moves forward
+				lib.checkSuspicious("forward")
 				turtle.dig()				-- block in front, so dig it
 			end
+			lib.checkSuspicious("down")
 			turtle.digDown()				-- now moved forward so dig down again
 			itemCount = T:getTotalItemCount()
+			lib.checkSuspicious("up")
 			while turtle.digUp() do			-- dig up including gravity blocks
 				if T:getTotalItemCount() > itemCount then
 					logsDug = logsDug + 1
@@ -2685,15 +2699,18 @@ function clearRectangle(withData)
 	function lib.Up(length)
 		for l = 1, length do
 			itemCount = T:getTotalItemCount()
+			lib.checkSuspicious("up")
 			while turtle.digUp() do			-- dig up including gravity blocks
 				if T:getTotalItemCount() > itemCount then
 					logsDug = logsDug + 1
 				end
 			end
 			while not turtle.forward() do	-- if no block in front, moves forward
+				lib.checkSuspicious("forward")
 				turtle.dig()				-- block in front, so dig it
 			end
 			itemCount = T:getTotalItemCount()
+			lib.checkSuspicious("up")
 			while turtle.digUp() do			-- dig up including gravity blocks
 				if T:getTotalItemCount() > itemCount then
 					logsDug = logsDug + 1
@@ -2704,16 +2721,86 @@ function clearRectangle(withData)
 
 	function lib.Down(length)
 		for l = 1, length do
+			lib.checkSuspicious("down")
 			turtle.digDown()				-- dig below
 			while not turtle.forward() do	-- if no block in front, moves forward
+				lib.checkSuspicious("forward")
 				turtle.dig()				-- block in front, so dig it
 			end
+			lib.checkSuspicious("down")
 			turtle.digDown()				-- now moved forward so dig down again
 		end
 	end
 
 	function lib.Forward(length)
-		T:forward(length)
+		--T:forward(length)
+		for i = 1, length do
+			if turtle.detect() then
+				lib.checkSuspicious("forward")
+				while turtle.dig() do -- block in front, so dig it
+					sleep(0.3)
+				end		
+			end
+			turtle.forward()
+		end
+	end
+	
+	function lib.digDown()
+		if turtle.detectDown() then
+			lib.checkSuspicious("down")
+			turtle.digDown()
+		end
+	end
+	
+	function lib.digUp()
+		if turtle.detectUp() then
+			lib.checkSuspicious("up")
+			while turtle.digUp() do
+				sleep(0.3)
+				lib.checkSuspicious("up")
+			end
+		end
+	end
+	
+	function lib.turn(direction)
+		if direction == "R" then
+			turtle.turnRight()
+		else
+			turtle.turnLeft()
+		end
+	end
+	
+	function lib.turnRound(direction)
+		-- direction is eithe "R" or "L"
+		if R.up and R.down then	
+			--T:go("x0x2 R1F1 x0x2 R1x0x2")				-- turn round
+			lib.digUp()
+			lib.digDown()
+			lib.turn(direction)
+			lib.Forward(1)
+			lib.digUp()
+			lib.digDown()
+			lib.turn(direction)
+		elseif R.up then								-- dig R.up
+			--T:go("x0R1 F1x0 R1x0")
+			lib.digUp()
+			lib.turn(direction)
+			lib.Forward(1)
+			lib.digUp()
+			lib.turn(direction)
+		elseif R.down then							-- dig R.down
+			--T:go("x2R1 F1x2 R1x2")
+			lib.digDown()
+			lib.turn(direction)
+			lib.Forward(1)
+			lib.digDown()
+			lib.turn(direction)
+		else										-- no digging R.up or R.down
+			--T:go("R1F1R1")
+			lib.turn(direction)
+			lib.Forward(1)
+			lib.turn(direction)
+		end
 	end
 
 	-- could be 1 wide x xx R.length (trench) R.up and return
@@ -2722,7 +2809,7 @@ function clearRectangle(withData)
 	-- odd no of runs forward, back, forward, reverse and return
 	turtle.select(1)
 	if R.direction == "F" then
-		T:forward(1)
+		lib.Forward(1)
 	end
 	if R.width == 1 then 					-- single block trench ahead only
 		if R.up and R.down then				-- single block wide trench dig R.up and R.down = 3 blocks deep
@@ -2747,28 +2834,34 @@ function clearRectangle(withData)
 		for i = 1, iterations do 			-- eg 3 blocks wide, iterations = 1
 			if R.up and R.down then							-- dig R.up and R.down
 				lib.UpDown(R.length - 1)
-				T:go("x0x2R1F1x0x2R1x0x2")				-- turn round
+				--T:go("x0x2R1F1x0x2R1x0x2")				-- turn round
+				lib.turnRound("R")
 				lib.UpDown(R.length - 1)
 			elseif R.up then								-- dig R.up
 				lib.Up(R.length - 1)
-				T:go("x0R1F1x0R1x0")
+				--T:go("x0R1F1x0R1x0")
+				lib.turnRound("R")
 				lib.Up(R.length - 1)
 			elseif R.down then							-- dig R.down
 				lib.Down(R.length - 1)
-				T:go("x2R1F1x2R1x2")
+				--T:go("x2R1F1x2R1x2")
+				lib.turnRound("R")
 				lib.Down(R.length - 1)
 			else										-- no digging R.up or R.down
 				lib.Forward(R.length - 1)
-				T:go("R1F1R1")
+				--T:go("R1F1R1")
+				lib.turnRound("R")
 				lib.Forward(R.length - 1)
 			end
 			-- if 1 less than end, reposition for next run
 			if i < iterations then
-				T:go("L1F1L1", false, 0, false)
+				lib.turnRound("L")
+				--T:go("L1F1L1", false, 0, false)
 			end
 		end
 		if R.width % 2 == 1 then  -- additional run and return to base needed
-			T:go("L1F1L1", false, 0, false)
+			--T:go("L1F1L1", false, 0, false)
+			lib.turnRound("L")
 			if R.up and R.down then
 				lib.UpDown(R.length - 1)
 			elseif R.up then
@@ -4330,6 +4423,7 @@ function createBubbleLift()
 	-- Normal start at top- if start from bottom:
 	-- move in to column
 	-- dig directly up to upperLevel
+	-- if plant kelp only, start at bottom, assume water already present R.goUp = true
 	local lib = {}
 
 	function lib.addPipe()
@@ -4350,6 +4444,7 @@ function createBubbleLift()
 	end
 	R.height = math.abs(R.upperLevel - R.lowerLevel)
 --Log:saveToLog("createBubbleColumn(): R.height = "..R.height, true)
+
 	if R.up then	-- started at bottom, so move to top
 		T:go("F1U"..R.height)
 	end
