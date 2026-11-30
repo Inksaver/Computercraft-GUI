@@ -1,4 +1,4 @@
-local version = 20261125.1100
+local version = 20261130.1600
 -- ["lbl4"] = {text = "Text here", bg = colors.black, fg = colors.lime, alignH = "centre"},
 -- ["txt2"] = {text = "0", limits = {nil, nil}, r = "height", event = {"calculateHeight", "lbl2"}}
 -- ...state = false,  group = {"chk1", "chk2", "chk4", "chk5"}, event = {"changeRValue", "inventoryKey", "1"}},
@@ -324,6 +324,7 @@ length~yellow~| dirt if resurfacing is required]],
 			["chk1"] = {text = "Dig up?", state = false, r = "up"},
 			["chk2"] = {text = "Dig down?", state = false, r = "down"},
 			["chk3"] = {text = {"Start", "outside","area ?"}, state = false, r = {"direction", "F", ""}},
+			["chk4"] = {text = {"Wait at","Suspicious", "blocks"}, state = false, r = {"useBlockType", "suspicious", ""}},
 			["lbl1"] = {text = "Rectangle width (1-256):"},
 			["lbl2"] = {text = "Rectangle length (1-256:"},
 			["txt1"] = {text = "0", limits = {{1}, {256}}, r = "width"},
@@ -374,6 +375,7 @@ length~yellow~| dirt if resurfacing is required]],
 			["chk3"] = {text = {"Underwater", "treasure", "finder"}, state = false, group = {"chk1", "chk2", "chk3"}, r = "auto"},
 			["chk4"] = {text = {"Outside ?","forward 1", "first"}, state = true, r = "forward"},
 			["chk5"] = {text = {"Above ?","down 1", "first"}, state = false, r = "down"},
+			["chk6"] = {text = {"Wait at","Suspicious", "blocks"}, state = false, r = {"useBlockType", "suspicious", ""}},
 			["lbl1"] = {text = "Structure length (1-256)"},
 			["lbl2"] = {text = "Structure width (1-256)"},
 			["lbl3"] = {text = "Structure height (1-256)"},
@@ -623,15 +625,15 @@ length~yellow~| dirt if resurfacing is required]],
 		inventory =
 		{
 			{"minecraft:water_bucket", 1, true, ""},
-			{"minecraft:kelp", "math.abs( R.upperLevel - R.lowerLevel )", true, ""},
+			{"minecraft:kelp", "math.abs( R.destinationLevel - R.startLevel )", true, ""},
 			{{"minecraft:soul_sand", "minecraft:dirt"}, {1, 1}, {true, true},  {"if available", ""}},
-			{"stone", "math.abs( R.upperLevel - R.lowerLevel ) * 2", false, ""}, -- estimate only
+			{"stone", "math.abs( R.destinationLevel - R.startLevel ) * 2", false, ""}, -- estimate only
 			{"sign", 2, false, ""},
 		},
 		data =
 		{
-			["chk1"] = {text = "Go UP?", state = false, group = {"chk1", "chk2"}, required = true, r = "up"},
-			["chk2"] = {text = "Go DOWN?", state = true, group = {"chk1", "chk2"}, required = true, r = "down"},
+			["chk1"] = {text = "Go UP?", state = false, group = {"chk1", "chk2", "chk3"}, required = true, r = "up"},
+			["chk2"] = {text = "Go DOWN?", state = true, group = {"chk1", "chk2", "chk3"}, required = true, r = "down"},
 			["lbl1"] = {text = "Current level (F3):"},
 			["lbl2"] = {text = "Go to level:"},
 			["txt1"] = {text = "0", limits = {{"U.bedrock + 5"}, {"U.ceiling"}}, r = "startLevel", event = {"calculateHeight", "lbl2"}},
