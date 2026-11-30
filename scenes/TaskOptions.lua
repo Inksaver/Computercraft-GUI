@@ -1,4 +1,4 @@
-local version = 20261125.1100
+local version = 20261130.1600
 local Scene 	= require("lib.Scene")
 local Label 	= require("lib.ui.Label")
 local Multilabel = require("lib.ui.Multilabel")
@@ -307,7 +307,7 @@ Log:saveToLog("TaskOptions:calculateHeight("..key..")")
 	local text = tostring(controlData.text)	-- eg lbl2.text = "Go to level:"
 	local limits = controlData["limits"]	-- eg limits = {{U.bedrock + 5} , {"R.currentLevel", 2}} -> {-59, 319}
 	
-	if R.up then
+	if R.up or R.goUp then
 		R.lowerLevel = R.startLevel
 		R.upperLevel = R.destinationLevel
 	elseif R.down then
